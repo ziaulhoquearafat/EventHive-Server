@@ -6,13 +6,12 @@ const createUserIntoDB = async (payload: IUser) => {
 
   const result = await pool.query(
     `
-    INSERT INTO users (name, email, password, role) VALUES ($1, $2, $3, $4) returning *
+    INSERT INTO users (name, email, password, role) VALUES ($1, $2, $3, COALESCE($4, 'attendee')) returning name, email, role, created_at, updated_at
   `,
     [name, email, password, role],
   );
-  console.log(result);
-  // delete result.rows[0].password;
-  // return result;
+  console.log(result.rows[0]);
+  return result;
 };
 
 export const authService = {
