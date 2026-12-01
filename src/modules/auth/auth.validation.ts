@@ -6,6 +6,8 @@ export const signUpSchema = z.object({
     .trim()
     .min(1, { error: "Name is required" }),
   email: z.email({ error: "Invalid email address" }),
-  password: z.string({ error: "Password is required" }),
+  password: z
+    .string({ error: "Password is required" })
+    .min(1, { error: "Password is required" }),
   role: z.enum(["attendee", "organizer"]).optional(),
 });
