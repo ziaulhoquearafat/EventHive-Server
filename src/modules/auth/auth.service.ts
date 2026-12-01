@@ -10,7 +10,7 @@ const createUserIntoDB = async (payload: IUser) => {
   `,
     [name, email, password, role],
   );
-  console.log(result.rows[0]);
+  // console.log(result.rows[0]);
   return result;
 };
 
