@@ -32,7 +32,7 @@ const loginUser = async (req: Request, res: Response) => {
       success: true,
       message: "Login successful",
       data: {
-        token: "dummy_token",
+        token: result.token,
         user: {
           id,
           name,
