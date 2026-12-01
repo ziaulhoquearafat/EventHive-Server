@@ -23,6 +23,33 @@ const createUser = async (req: Request, res: Response) => {
   }
 };
 
+const loginUser = async (req: Request, res: Response) => {
+  try {
+    const result = await authService.loginUserIntoDB(req.body);
+
+    const { id, name, email, role } = result.user;
+    res.status(200).json({
+      success: true,
+      message: "Login successful",
+      data: {
+        token: "dummy_token",
+        user: {
+          id,
+          name,
+          email,
+          role,
+        },
+      },
+    });
+  } catch (error: any) {
+    res.status(401).json({
+      success: false,
+      message: error.message,
+    });
+  }
+};
+
 export const authController = {
   createUser,
+  loginUser,
 };
