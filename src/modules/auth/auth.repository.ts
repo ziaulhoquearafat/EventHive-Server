@@ -20,7 +20,10 @@ const createUser = async (
 
 const findUserByEmail = async (email: string) => {
   const result = await pool.query(
-    `SELECT id, name, email, password, role FROM users WHERE email = $1`,
+    `SELECT id, name, email, password, role FROM users
+     WHERE LOWER(email) = LOWER($1)
+     ORDER BY (email = $1) DESC
+     LIMIT 1`,
     [email],
   );
   return result.rows[0];

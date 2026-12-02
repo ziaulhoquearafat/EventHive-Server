@@ -15,14 +15,15 @@ const createUserIntoDB = async (payload: IUser) => {
 
   const hashedPassword = await bcrypt.hash(password, 10);
 
-  const result = await authRepository.createUser(
-    name,
-    email,
-    hashedPassword,
-    role,
-  );
-
-  return result;
+  try {
+    return await authRepository.createUser(name, email, hashedPassword, role);
+  } catch (error) {
+    // Eki email diye ek shonge request ashle UNIQUE constraint (23505) dhore
+    if ((error as { code?: string }).code === "23505") {
+      throw new AppError(409, "Email already registered");
+    }
+    throw error;
+  }
 };
 
 const loginUserIntoDB = async (payload: {
