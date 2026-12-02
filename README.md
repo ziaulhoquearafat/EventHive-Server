@@ -6,7 +6,7 @@ Built with **Node.js, Express 5, TypeScript (strict), PostgreSQL (native `pg`, n
 
 | | |
 |---|---|
-| **Live API** | `https://your-app.vercel.app` *(replace after deployment)* |
+| **Live API** | https://event-hive-flax-two.vercel.app |
 | **GitHub** | https://github.com/ziaulhoquearafat/EventHive-Server |
 | **Interview video** | `https://your-video-link` *(replace after upload)* |
 | **Base URL** | `/api/v1` |
@@ -739,7 +739,7 @@ The TypeScript source is bundled into `dist/server.js` with **tsup** (`npm run b
 Verify the deployment:
 
 ```bash
-curl https://your-app.vercel.app/
+curl https://event-hive-flax-two.vercel.app/
 # {"success":true,"message":"Welcome to EventHive API", ...}
 ```
 
@@ -747,7 +747,7 @@ curl https://your-app.vercel.app/
 
 Walkthrough of the selected technical questions:
 
-**Video link:** `https://your-video-link`
+**Video link:** `https://video-link`
 
 ---
 
