@@ -13,11 +13,19 @@ import path from "path";
 dotenv.config({
   path: path.join(process.cwd(), ".env")
 });
+var parseExpiresIn = (value = "") => {
+  const text = value.trim();
+  if (/^\d+$/.test(text)) return Number(text);
+  if (/^\d+\s*(s|m|h|d|w|y|seconds?|minutes?|hours?|days?|weeks?|years?)$/i.test(text)) {
+    return text;
+  }
+  return "7d";
+};
 var config = {
   port: Number(process.env.PORT),
   connection_string: process.env.DATABASE_URL,
   jwt_secret: process.env.JWT_SECRET,
-  jwt_expires_in: Number(process.env.JWT_EXPIRES_IN || "7d") || 604800
+  jwt_expires_in: parseExpiresIn(process.env.JWT_EXPIRES_IN)
 };
 var config_default = config;
 
@@ -105,7 +113,10 @@ var createUser = async (name, email, hashedPassword, role3) => {
 };
 var findUserByEmail = async (email) => {
   const result = await pool.query(
-    `SELECT id, name, email, password, role FROM users WHERE email = $1`,
+    `SELECT id, name, email, password, role FROM users
+     WHERE LOWER(email) = LOWER($1)
+     ORDER BY (email = $1) DESC
+     LIMIT 1`,
     [email]
   );
   return result.rows[0];
@@ -132,13 +143,14 @@ var createUserIntoDB = async (payload) => {
     throw new AppError(409, "Email already registered");
   }
   const hashedPassword = await bcrypt.hash(password, 10);
-  const result = await authRepository.createUser(
-    name,
-    email,
-    hashedPassword,
-    role3
-  );
-  return result;
+  try {
+    return await authRepository.createUser(name, email, hashedPassword, role3);
+  } catch (error) {
+    if (error.code === "23505") {
+      throw new AppError(409, "Email already registered");
+    }
+    throw error;
+  }
 };
 var loginUserIntoDB = async (payload) => {
   const { email, password } = payload;
@@ -217,8 +229,8 @@ var validate = (schema) => (req, res, next) => {
 // src/modules/auth/auth.validation.ts
 import { z } from "zod";
 var signUpSchema = z.object({
-  name: z.string({ error: "Name is required" }).trim().min(1, { error: "Name is required" }),
-  email: z.email({ error: "Invalid email address" }),
+  name: z.string({ error: "Name is required" }).trim().min(1, { error: "Name is required" }).max(255, { error: "Name is too long" }),
+  email: z.email({ error: "Invalid email address" }).max(255, { error: "Email is too long" }),
   password: z.string({ error: "Password is required" }).min(1, { error: "Password is required" }),
   role: z.enum(["attendee", "organizer"]).optional()
 });
@@ -296,6 +308,19 @@ var errorMiddleware = (err, req, res, next) => {
       message: err.message
     });
   }
+  const { type, status, code } = err;
+  if (type && status && status >= 400 && status < 500) {
+    return res.status(status).json({
+      success: false,
+      message: "Invalid request body"
+    });
+  }
+  if (code === "22003") {
+    return res.status(400).json({
+      success: false,
+      message: "Value is out of range"
+    });
+  }
   res.status(500).json({
     success: false,
     message: "Internal server error"
@@ -353,8 +378,26 @@ var findEventById = async (id) => {
   const result = await pool.query(`SELECT * FROM events WHERE id = $1`, [id]);
   return result.rows[0];
 };
-var getSoldTickets = async (eventId) => {
-  const result = await pool.query(
+var withLockedEvent = async (id, work) => {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const result = await client.query(
+      `SELECT * FROM events WHERE id = $1 FOR UPDATE`,
+      [id]
+    );
+    const value = await work(result.rows[0], client);
+    await client.query("COMMIT");
+    return value;
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
+};
+var getSoldTickets = async (eventId, client) => {
+  const result = await client.query(
     `
     SELECT COALESCE(SUM(tickets_booked), 0)::int AS sold
     FROM bookings
@@ -374,13 +417,13 @@ var ALLOWED_COLUMNS = [
   "available_seats",
   "price"
 ];
-var updateEvent = async (id, fields) => {
+var updateEvent = async (id, fields, client) => {
   const keys = Object.keys(fields).filter(
     (key) => ALLOWED_COLUMNS.includes(key)
   );
   const setClause = keys.map((key, i) => `${key} = $${i + 1}`).join(", ");
   const values = keys.map((key) => fields[key]);
-  const result = await pool.query(
+  const result = await client.query(
     `
     UPDATE events
     SET ${setClause}, updated_at = NOW()
@@ -391,14 +434,15 @@ var updateEvent = async (id, fields) => {
   );
   return result.rows[0];
 };
-var deleteEvent = async (id) => {
-  await pool.query(`DELETE FROM events WHERE id = $1`, [id]);
+var deleteEvent = async (id, client) => {
+  await client.query(`DELETE FROM events WHERE id = $1`, [id]);
 };
 var eventRepository = {
   createEvent,
   getAllEvents,
   getEventWithOrganizer,
   findEventById,
+  withLockedEvent,
   getSoldTickets,
   updateEvent,
   deleteEvent
@@ -419,40 +463,42 @@ var getSingleEventFromDB = async (id) => {
   return event;
 };
 var updateEventIntoDB = async (id, userId, payload) => {
-  const event = await eventRepository.findEventById(id);
-  if (!event) {
-    throw new AppError(404, "Event not found");
-  }
-  if (event.organizer_id !== userId) {
-    throw new AppError(403, "You are not the owner of this event");
-  }
-  const fields = { ...payload };
-  if (payload.total_seats !== void 0) {
-    const sold = await eventRepository.getSoldTickets(id);
-    const availableSeats = payload.total_seats - sold;
-    if (availableSeats < 0) {
-      throw new AppError(
-        400,
-        "total_seats cannot be less than tickets already sold"
-      );
+  return await eventRepository.withLockedEvent(id, async (event, client) => {
+    if (!event) {
+      throw new AppError(404, "Event not found");
     }
-    fields.available_seats = availableSeats;
-  }
-  return await eventRepository.updateEvent(id, fields);
+    if (event.organizer_id !== userId) {
+      throw new AppError(403, "You are not the owner of this event");
+    }
+    const fields = { ...payload };
+    if (payload.total_seats !== void 0) {
+      const sold = await eventRepository.getSoldTickets(id, client);
+      const availableSeats = payload.total_seats - sold;
+      if (availableSeats < 0) {
+        throw new AppError(
+          400,
+          "total_seats cannot be less than tickets already sold"
+        );
+      }
+      fields.available_seats = availableSeats;
+    }
+    return await eventRepository.updateEvent(id, fields, client);
+  });
 };
 var deleteEventFromDB = async (id, userId) => {
-  const event = await eventRepository.findEventById(id);
-  if (!event) {
-    throw new AppError(404, "Event not found");
-  }
-  if (event.organizer_id !== userId) {
-    throw new AppError(403, "You are not the owner of this event");
-  }
-  const sold = await eventRepository.getSoldTickets(id);
-  if (sold > 0) {
-    throw new AppError(400, "Cannot delete an event with confirmed bookings");
-  }
-  await eventRepository.deleteEvent(id);
+  await eventRepository.withLockedEvent(id, async (event, client) => {
+    if (!event) {
+      throw new AppError(404, "Event not found");
+    }
+    if (event.organizer_id !== userId) {
+      throw new AppError(403, "You are not the owner of this event");
+    }
+    const sold = await eventRepository.getSoldTickets(id, client);
+    if (sold > 0) {
+      throw new AppError(400, "Cannot delete an event with confirmed bookings");
+    }
+    await eventRepository.deleteEvent(id, client);
+  });
 };
 var eventService = {
   createEventIntoDB,
@@ -531,13 +577,13 @@ var eventController = {
 // src/modules/event/event.validation.ts
 import { z as z2 } from "zod";
 var createEventSchema = z2.object({
-  title: z2.string({ error: "Title is required" }).trim().min(1, { error: "Title is required" }),
+  title: z2.string({ error: "Title is required" }).trim().min(1, { error: "Title is required" }).max(255, { error: "Title is too long" }),
   description: z2.string({ error: "Description is required" }).trim().min(1, { error: "Description is required" }),
-  category: z2.string({ error: "Category is required" }).trim().min(1, { error: "Category is required" }),
-  date: z2.iso.datetime({ error: "Invalid date, use ISO format" }),
-  location: z2.string({ error: "Location is required" }).trim().min(1, { error: "Location is required" }),
-  total_seats: z2.number({ error: "total_seats must be a number" }).int({ error: "total_seats must be an integer" }).min(1, { error: "Must be at least 1" }),
-  price: z2.number({ error: "price must be a number" }).min(0, { error: "Must be 0 or greater" })
+  category: z2.string({ error: "Category is required" }).trim().min(1, { error: "Category is required" }).max(100, { error: "Category is too long" }),
+  date: z2.iso.datetime({ offset: true, error: "Invalid date, use ISO format" }),
+  location: z2.string({ error: "Location is required" }).trim().min(1, { error: "Location is required" }).max(255, { error: "Location is too long" }),
+  total_seats: z2.number({ error: "total_seats must be a number" }).int({ error: "total_seats must be an integer" }).min(1, { error: "Must be at least 1" }).max(2147483647, { error: "total_seats is too large" }),
+  price: z2.number({ error: "price must be a number" }).min(0, { error: "Must be 0 or greater" }).max(9999999999e-2, { error: "price is too large" })
 });
 var updateEventSchema = createEventSchema.partial().refine((data) => Object.keys(data).length > 0, {
   error: "At least one field is required"
