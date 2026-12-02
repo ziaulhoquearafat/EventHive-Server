@@ -238,7 +238,14 @@ var authRoute = router;
 import jwt2 from "jsonwebtoken";
 var auth = (req, res, next) => {
   try {
-    const token = req.headers.authorization;
+    const header = req.headers.authorization;
+    if (!header) {
+      return res.status(401).json({
+        success: false,
+        message: "Unauthorized"
+      });
+    }
+    const token = header.replace(/^Bearer\s+/i, "").trim();
     if (!token) {
       return res.status(401).json({
         success: false,
@@ -248,7 +255,7 @@ var auth = (req, res, next) => {
     const decoded = jwt2.verify(token, config_default.jwt_secret);
     req.user = decoded;
     next();
-  } catch (error) {
+  } catch {
     return res.status(401).json({
       success: false,
       message: "Unauthorized"
