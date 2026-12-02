@@ -4,7 +4,16 @@ import config from "../config";
 
 export const auth = (req: Request, res: Response, next: NextFunction) => {
   try {
-    const token = req.headers.authorization;
+    const header = req.headers.authorization;
+    if (!header) {
+      return res.status(401).json({
+        success: false,
+        message: "Unauthorized",
+      });
+    }
+
+    // Accepts both "Bearer <JWT_TOKEN>" and "<JWT_TOKEN>"
+    const token = header.replace(/^Bearer\s+/i, "").trim();
     if (!token) {
       return res.status(401).json({
         success: false,
@@ -12,7 +21,7 @@ export const auth = (req: Request, res: Response, next: NextFunction) => {
       });
     }
 
-    const decoded = jwt.verify(token as string, config.jwt_secret!) as {
+    const decoded = jwt.verify(token, config.jwt_secret!) as {
       id: number;
       role: string;
     };
@@ -20,7 +29,7 @@ export const auth = (req: Request, res: Response, next: NextFunction) => {
     req.user = decoded;
 
     next();
-  } catch (error) {
+  } catch {
     return res.status(401).json({
       success: false,
       message: "Unauthorized",
