@@ -207,7 +207,7 @@ Copy `.env.example` to `.env`:
 | `PORT` | Yes | Port the server listens on | `5000` |
 | `DATABASE_URL` | Yes | PostgreSQL connection string | `postgresql://user:pass@host/db?sslmode=require` |
 | `JWT_SECRET` | Yes | Secret for signing JWTs (use a long random string) | `openssl rand -hex 32` |
-| `JWT_EXPIRES_IN` | No | Token lifetime **in seconds** (defaults to 7 days) | `604800` |
+| `JWT_EXPIRES_IN` | No | Token lifetime, such as `7d`, `12h` or a number of seconds (defaults to 7 days) | `7d` |
 
 Generate a strong secret:
 
@@ -221,8 +221,10 @@ openssl rand -hex 32
 2. Send the token in the `Authorization` header on every protected endpoint:
 
 ```
-Authorization: <JWT_TOKEN>
+Authorization: Bearer <JWT_TOKEN>
 ```
+
+The `Bearer ` prefix is optional: `Authorization: <JWT_TOKEN>` works too.
 
 3. The JWT payload is `{ "id": <user id>, "role": "<role>" }`.
 
@@ -337,7 +339,7 @@ Authorization: <JWT_TOKEN>
 
 `POST /api/v1/events` · Organizer only
 
-**Headers:** `Authorization: <JWT_TOKEN>`
+**Headers:** `Authorization: Bearer <JWT_TOKEN>` (or `Authorization: <JWT_TOKEN>`)
 
 **Request body**
 
@@ -455,7 +457,7 @@ Authorization: <JWT_TOKEN>
 
 `PATCH /api/v1/events/:id` · Organizer who created the event
 
-**Headers:** `Authorization: <JWT_TOKEN>`
+**Headers:** `Authorization: Bearer <JWT_TOKEN>` (or `Authorization: <JWT_TOKEN>`)
 
 Updatable fields: `title`, `description`, `category`, `date`, `location`, `total_seats`, `price` (at least one required). Only the fields you send are changed.
 
@@ -501,7 +503,7 @@ Updatable fields: `title`, `description`, `category`, `date`, `location`, `total
 
 `DELETE /api/v1/events/:id` · Organizer who created the event
 
-**Headers:** `Authorization: <JWT_TOKEN>`
+**Headers:** `Authorization: Bearer <JWT_TOKEN>` (or `Authorization: <JWT_TOKEN>`)
 
 An event with any **confirmed** booking cannot be deleted. Remaining cancelled bookings are removed with it (cascade delete).
 
@@ -523,7 +525,7 @@ An event with any **confirmed** booking cannot be deleted. Remaining cancelled b
 
 `POST /api/v1/bookings` · Authenticated (attendee or organizer)
 
-**Headers:** `Authorization: <JWT_TOKEN>`
+**Headers:** `Authorization: Bearer <JWT_TOKEN>` (or `Authorization: <JWT_TOKEN>`)
 
 **Request body**
 
@@ -603,7 +605,7 @@ Returns only the caller's bookings, newest first. An empty list returns `200` wi
 
 `PATCH /api/v1/bookings/:id/cancel` · Authenticated (booking owner)
 
-**Headers:** `Authorization: <JWT_TOKEN>`
+**Headers:** `Authorization: Bearer <JWT_TOKEN>` (or `Authorization: <JWT_TOKEN>`)
 
 **Rules, checked in this order:**
 
@@ -690,6 +692,7 @@ Booking and cancellation each change two tables, so both run inside a transactio
 
 - **Book:** decrement `events.available_seats` and insert the booking together.
 - **Cancel:** mark the booking `cancelled` and return the seats together.
+- **Update / delete event:** lock the event row (`SELECT ... FOR UPDATE`) before counting sold tickets, so a booking cannot slip in between the check and the write.
 
 ### Race-condition safety
 
