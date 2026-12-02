@@ -3,7 +3,7 @@ import type { Role } from "../types";
 
 export const role = (...roles: Role[]) => {
   return (req: Request, res: Response, next: NextFunction) => {
-    console.log(req.user);
+    // console.log(req.user);
     if (!req.user) {
       return res.status(401).json({
         success: false,
