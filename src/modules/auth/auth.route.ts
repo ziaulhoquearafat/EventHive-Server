@@ -1,7 +1,7 @@
-import { Router, type Request, type Response } from "express";
 import { authController } from "./auth.controller";
 import { validate } from "../../middleware/validate.middleware";
 import { loginSchema, signUpSchema } from "./auth.validation";
+import { Router } from "express";
 
 const router = Router();
 

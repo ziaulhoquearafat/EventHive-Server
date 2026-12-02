@@ -8,6 +8,7 @@ import { authRoute } from "./modules/auth/auth.route";
 import { auth } from "./middleware/auth.middleware";
 import { role } from "./middleware/role.middleware";
 import { USER_ROLE } from "./types";
+import { errorMiddleware } from "./middleware/error.middleware";
 
 const app: Application = express();
 
@@ -18,7 +19,6 @@ app.use(
   }),
 );
 app.use(express.json());
-app.use(express.text());
 app.use(express.urlencoded({ extended: true }));
 
 app.use("/api/v1/auth", authRoute);
@@ -31,12 +31,6 @@ app.get("/", (req: Request, res: Response) => {
   });
 });
 
-// app.get("/me", auth, (req, res) => {
-//   res.json({ success: true, data: req.user });
-// });
-
-app.get("/organizer-only", auth, role(USER_ROLE.organizer), (req, res) => {
-  res.json({ success: true, message: "Welcome organizer" });
-});
+app.use(errorMiddleware);
 
 export default app;

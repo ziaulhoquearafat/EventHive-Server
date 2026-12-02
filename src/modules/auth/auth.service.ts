@@ -3,9 +3,15 @@ import type { IUser } from "./auth.interface";
 import bcrypt from "bcrypt";
 import jwt from "jsonwebtoken";
 import { authRepository } from "./auth.repository";
+import { AppError } from "../../utils/AppError";
 
 const createUserIntoDB = async (payload: IUser) => {
   const { name, email, password, role } = payload;
+
+  const existingUser = await authRepository.findUserByEmail(email);
+  if (existingUser) {
+    throw new AppError(409, "Email already registered");
+  }
 
   const hashedPassword = await bcrypt.hash(password, 10);
 
@@ -28,12 +34,12 @@ const loginUserIntoDB = async (payload: {
   const user = await authRepository.findUserByEmail(email);
 
   if (!user) {
-    throw new Error("Invalid email or password");
+    throw new AppError(401, "Invalid email or password");
   }
 
   const matchPassword = await bcrypt.compare(password, user.password);
   if (!matchPassword) {
-    throw new Error("Invalid email or password");
+    throw new AppError(401, "Invalid email or password");
   }
 
   const jwtPayload = {
