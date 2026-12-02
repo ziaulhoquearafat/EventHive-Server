@@ -8,7 +8,7 @@ export const pool = new Pool({
 
 const initDB = async () => {
   try {
-    await createTable()
+    await createTable();
     console.log("Database connection established successfully");
   } catch (error) {
     console.log(error);
