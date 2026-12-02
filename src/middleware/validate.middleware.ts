@@ -12,7 +12,7 @@ export const validate =
       }));
       return res.status(400).json({
         success: false,
-        message: "Validation error",
+        message: "Validation Error",
         errors,
       });
     }

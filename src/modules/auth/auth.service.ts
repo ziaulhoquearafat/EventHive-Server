@@ -51,7 +51,7 @@ const loginUserIntoDB = async (payload: {
     expiresIn: config.jwt_expires_in,
   });
 
-  console.log("token", token);
+  // console.log("token", token);
 
   return { token: token, user: user.rows[0] };
 };
