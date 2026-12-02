@@ -5,6 +5,9 @@ import express, {
 } from "express";
 import cors from "cors";
 import { authRoute } from "./modules/auth/auth.route";
+import { auth } from "./middleware/auth.middleware";
+import { role } from "./middleware/role.middleware";
+import { USER_ROLE } from "./types";
 
 const app: Application = express();
 
@@ -26,6 +29,14 @@ app.get("/", (req: Request, res: Response) => {
     message: "Welcome to EventHive API",
     author: "Arafat",
   });
+});
+
+// app.get("/me", auth, (req, res) => {
+//   res.json({ success: true, data: req.user });
+// });
+
+app.get("/organizer-only", auth, role(USER_ROLE.organizer), (req, res) => {
+  res.json({ success: true, message: "Welcome organizer" });
 });
 
 export default app;

@@ -1,21 +1,21 @@
 import config from "../../config";
-import { pool } from "../../db";
 import type { IUser } from "./auth.interface";
 import bcrypt from "bcrypt";
 import jwt from "jsonwebtoken";
+import { authRepository } from "./auth.repository";
 
 const createUserIntoDB = async (payload: IUser) => {
   const { name, email, password, role } = payload;
 
   const hashedPassword = await bcrypt.hash(password, 10);
 
-  const result = await pool.query(
-    `
-    INSERT INTO users (name, email, password, role) VALUES ($1, $2, $3, COALESCE($4, 'attendee')) returning id, name, email, role, created_at, updated_at
-  `,
-    [name, email, hashedPassword, role],
+  const result = await authRepository.createUser(
+    name,
+    email,
+    hashedPassword,
+    role,
   );
-  // console.log(result.rows[0]);
+
   return result;
 };
 
@@ -25,35 +25,29 @@ const loginUserIntoDB = async (payload: {
 }) => {
   const { email, password } = payload;
 
-  const user = await pool.query(
-    `
-    SELECT id, name, email, password, role FROM users WHERE email=$1
-    `,
-    [email],
-  );
-  // console.log(user);
+  const user = await authRepository.findUserByEmail(email);
 
-  if (user.rowCount === 0) {
+  if (!user) {
     throw new Error("Invalid email or password");
   }
 
-  const matchPassword = await bcrypt.compare(password, user.rows[0].password);
+  const matchPassword = await bcrypt.compare(password, user.password);
   if (!matchPassword) {
     throw new Error("Invalid email or password");
   }
 
   const jwtPayload = {
-    id: user.rows[0].id,
-    role: user.rows[0].role,
+    id: user.id,
+    role: user.role,
   };
 
   const token = jwt.sign(jwtPayload, config.jwt_secret!, {
     expiresIn: config.jwt_expires_in,
   });
 
-  // console.log("token", token);
+  const { password: _password, ...safeUser } = user;
 
-  return { token: token, user: user.rows[0] };
+  return { token, user: safeUser };
 };
 
 export const authService = {

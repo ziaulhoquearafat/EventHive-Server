@@ -8,7 +8,7 @@ export const auth = (req: Request, res: Response, next: NextFunction) => {
     if (!token) {
       return res.status(401).json({
         success: false,
-        message: "invalid token",
+        message: "Unauthorized",
       });
     }
 
